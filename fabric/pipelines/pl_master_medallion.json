@@ -1,0 +1,135 @@
+{
+  "name": "pl_master_medallion",
+  "description": "End-to-end orchestration: Bronze ingestion (Copy + Dataflows Gen2) → Silver notebooks → Gold notebook → Warehouse star schema load (stored procedure) → Great Expectations data-quality notebook. Scheduled daily 06:00 (Europe/Amsterdam) in the Fabric schedule UI. On failure of any core step a Telegram message is sent (optional, needs telegramBotToken/telegramChatId).",
+  "properties": {
+    "parameters": {
+      "fullRefresh": { "type": "bool", "defaultValue": false },
+      "telegramBotToken": { "type": "securestring", "defaultValue": "" },
+      "telegramChatId": { "type": "string", "defaultValue": "" }
+    },
+    "activities": [
+      {
+        "name": "Ingest_NYC_Taxi",
+        "type": "ExecutePipeline",
+        "typeProperties": {
+          "pipeline": { "referenceName": "<<PL_INGEST_NYC_TAXI_ID>>", "type": "PipelineReference" },
+          "parameters": { "dataset": "yellow", "lagMonths": 2, "monthsToLoad": 3 },
+          "waitOnCompletion": true
+        }
+      },
+      {
+        "name": "Dataflow_OpenAQ",
+        "type": "RefreshDataflow",
+        "policy": { "timeout": "0.02:00:00", "retry": 1, "retryIntervalInSeconds": 300 },
+        "typeProperties": { "dataflowId": "<<DF_OPENAQ_ID>>", "workspaceId": "<<WORKSPACE_ID>>", "notifyOption": "NoNotification", "dataflowType": "DataflowFabric" }
+      },
+      {
+        "name": "Dataflow_WorldBank_GDP",
+        "type": "RefreshDataflow",
+        "policy": { "timeout": "0.00:30:00", "retry": 2, "retryIntervalInSeconds": 120 },
+        "typeProperties": { "dataflowId": "<<DF_WORLDBANK_GDP_ID>>", "workspaceId": "<<WORKSPACE_ID>>", "notifyOption": "NoNotification", "dataflowType": "DataflowFabric" }
+      },
+      {
+        "name": "Dataflow_ECB_FX",
+        "type": "RefreshDataflow",
+        "policy": { "timeout": "0.00:30:00", "retry": 2, "retryIntervalInSeconds": 120 },
+        "typeProperties": { "dataflowId": "<<DF_ECB_FX_ID>>", "workspaceId": "<<WORKSPACE_ID>>", "notifyOption": "NoNotification", "dataflowType": "DataflowFabric" }
+      },
+      {
+        "name": "Dataflow_Weather",
+        "type": "RefreshDataflow",
+        "policy": { "timeout": "0.00:30:00", "retry": 2, "retryIntervalInSeconds": 120 },
+        "typeProperties": { "dataflowId": "<<DF_WEATHER_ID>>", "workspaceId": "<<WORKSPACE_ID>>", "notifyOption": "NoNotification", "dataflowType": "DataflowFabric" }
+      },
+      {
+        "name": "Silver_Taxi",
+        "type": "TridentNotebook",
+        "dependsOn": [ { "activity": "Ingest_NYC_Taxi", "dependencyConditions": [ "Succeeded" ] } ],
+        "policy": { "timeout": "0.03:00:00", "retry": 1, "retryIntervalInSeconds": 120 },
+        "typeProperties": {
+          "notebookId": "<<NB_10_SILVER_TAXI_ID>>", "workspaceId": "<<WORKSPACE_ID>>",
+          "parameters": { "full_refresh": { "value": { "value": "@pipeline().parameters.fullRefresh", "type": "Expression" }, "type": "bool" } }
+        }
+      },
+      {
+        "name": "Silver_Air_Quality",
+        "type": "TridentNotebook",
+        "dependsOn": [ { "activity": "Dataflow_OpenAQ", "dependencyConditions": [ "Succeeded" ] } ],
+        "policy": { "timeout": "0.01:00:00", "retry": 1, "retryIntervalInSeconds": 120 },
+        "typeProperties": { "notebookId": "<<NB_11_SILVER_AIR_QUALITY_ID>>", "workspaceId": "<<WORKSPACE_ID>>" }
+      },
+      {
+        "name": "Silver_Economy",
+        "type": "TridentNotebook",
+        "dependsOn": [
+          { "activity": "Dataflow_WorldBank_GDP", "dependencyConditions": [ "Succeeded" ] },
+          { "activity": "Dataflow_ECB_FX", "dependencyConditions": [ "Succeeded" ] }
+        ],
+        "policy": { "timeout": "0.01:00:00", "retry": 1, "retryIntervalInSeconds": 120 },
+        "typeProperties": { "notebookId": "<<NB_12_SILVER_ECONOMY_ID>>", "workspaceId": "<<WORKSPACE_ID>>" }
+      },
+      {
+        "name": "Silver_Weather",
+        "type": "TridentNotebook",
+        "dependsOn": [ { "activity": "Dataflow_Weather", "dependencyConditions": [ "Succeeded" ] } ],
+        "policy": { "timeout": "0.01:00:00", "retry": 1, "retryIntervalInSeconds": 120 },
+        "typeProperties": { "notebookId": "<<NB_13_SILVER_WEATHER_ID>>", "workspaceId": "<<WORKSPACE_ID>>" }
+      },
+      {
+        "name": "Gold_Model",
+        "type": "TridentNotebook",
+        "dependsOn": [
+          { "activity": "Silver_Taxi", "dependencyConditions": [ "Succeeded" ] },
+          { "activity": "Silver_Air_Quality", "dependencyConditions": [ "Succeeded" ] },
+          { "activity": "Silver_Economy", "dependencyConditions": [ "Succeeded" ] },
+          { "activity": "Silver_Weather", "dependencyConditions": [ "Succeeded" ] }
+        ],
+        "policy": { "timeout": "0.03:00:00", "retry": 1, "retryIntervalInSeconds": 120 },
+        "typeProperties": { "notebookId": "<<NB_20_GOLD_MODEL_ID>>", "workspaceId": "<<WORKSPACE_ID>>" }
+      },
+      {
+        "name": "Load_Warehouse_Star_Schema",
+        "type": "SqlServerStoredProcedure",
+        "dependsOn": [ { "activity": "Gold_Model", "dependencyConditions": [ "Succeeded" ] } ],
+        "policy": { "timeout": "0.01:00:00", "retry": 1, "retryIntervalInSeconds": 120 },
+        "linkedService": {
+          "name": "wh_analytics",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": { "endpoint": "<<WAREHOUSE_SQL_ENDPOINT>>", "artifactId": "<<WH_ANALYTICS_ID>>", "workspaceId": "<<WORKSPACE_ID>>" }
+          }
+        },
+        "typeProperties": { "storedProcedureName": "[dbo].[usp_load_star_schema]" }
+      },
+      {
+        "name": "Data_Quality_GX",
+        "type": "TridentNotebook",
+        "dependsOn": [ { "activity": "Gold_Model", "dependencyConditions": [ "Succeeded" ] } ],
+        "policy": { "timeout": "0.01:00:00", "retry": 0 },
+        "typeProperties": {
+          "notebookId": "<<NB_30_DATA_QUALITY_GX_ID>>", "workspaceId": "<<WORKSPACE_ID>>",
+          "parameters": {
+            "telegram_bot_token": { "value": { "value": "@pipeline().parameters.telegramBotToken", "type": "Expression" }, "type": "string" },
+            "telegram_chat_id": { "value": { "value": "@pipeline().parameters.telegramChatId", "type": "Expression" }, "type": "string" }
+          }
+        }
+      },
+      {
+        "name": "Notify_Failure_Telegram",
+        "type": "WebActivity",
+        "dependsOn": [ { "activity": "Load_Warehouse_Star_Schema", "dependencyConditions": [ "Failed", "Skipped" ] } ],
+        "policy": { "timeout": "0.00:05:00", "retry": 1, "secureInput": true },
+        "typeProperties": {
+          "method": "POST",
+          "relativeUrl": { "value": "@concat('bot', pipeline().parameters.telegramBotToken, '/sendMessage')", "type": "Expression" },
+          "headers": { "Content-Type": "application/json" },
+          "body": {
+            "value": "@json(concat('{\"chat_id\":\"', pipeline().parameters.telegramChatId, '\",\"text\":\"❌ Fabric pipeline ', pipeline().Pipeline, ' failed (run ', pipeline().RunId, '). Check the Monitoring hub.\"}'))",
+            "type": "Expression"
+          }
+        },
+        "externalReferences": { "connection": "<<WEB_CONNECTION_ID: base URL https://api.telegram.org/ , anonymous>>" }
+      }
+    ]
+  }
+}

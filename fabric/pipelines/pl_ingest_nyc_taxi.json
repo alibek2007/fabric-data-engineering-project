@@ -1,0 +1,128 @@
+{
+  "name": "pl_ingest_nyc_taxi",
+  "description": "Copies the last N monthly NYC TLC Parquet files (HTTP/CloudFront) and the zone lookup CSV into lh_bronze/Files/bronze/nyc_taxi. Months that are not published yet (HTTP 403/404) are recorded as skipped instead of failing the run (try/catch pattern).",
+  "properties": {
+    "parameters": {
+      "dataset": { "type": "string", "defaultValue": "yellow" },
+      "lagMonths": { "type": "int", "defaultValue": 2 },
+      "monthsToLoad": { "type": "int", "defaultValue": 3 }
+    },
+    "variables": {
+      "skippedMonths": { "type": "Array" }
+    },
+    "activities": [
+      {
+        "name": "ForEach_Month",
+        "type": "ForEach",
+        "typeProperties": {
+          "items": { "value": "@range(pipeline().parameters.lagMonths, pipeline().parameters.monthsToLoad)", "type": "Expression" },
+          "isSequential": false,
+          "batchCount": 4,
+          "activities": [
+            {
+              "name": "Copy_Taxi_Parquet",
+              "type": "Copy",
+              "policy": { "timeout": "0.02:00:00", "retry": 2, "retryIntervalInSeconds": 60 },
+              "typeProperties": {
+                "source": {
+                  "type": "BinarySource",
+                  "storeSettings": { "type": "HttpReadSettings", "requestMethod": "GET" },
+                  "formatSettings": { "type": "BinaryReadSettings" },
+                  "datasetSettings": {
+                    "type": "Binary",
+                    "typeProperties": {
+                      "location": {
+                        "type": "HttpServerLocation",
+                        "relativeUrl": {
+                          "value": "@concat('trip-data/', pipeline().parameters.dataset, '_tripdata_', subtractFromTime(startOfMonth(utcNow()), item(), 'Month', 'yyyy-MM'), '.parquet')",
+                          "type": "Expression"
+                        }
+                      }
+                    },
+                    "externalReferences": { "connection": "<<HTTP_CONNECTION_ID: base URL https://d37ci6vzurychx.cloudfront.net/ , anonymous>>" }
+                  }
+                },
+                "sink": {
+                  "type": "BinarySink",
+                  "storeSettings": { "type": "LakehouseWriteSettings" },
+                  "datasetSettings": {
+                    "type": "Binary",
+                    "linkedService": {
+                      "name": "lh_bronze",
+                      "properties": {
+                        "type": "Lakehouse",
+                        "typeProperties": {
+                          "workspaceId": "<<WORKSPACE_ID>>",
+                          "artifactId": "<<LH_BRONZE_ID>>",
+                          "rootFolder": "Files"
+                        }
+                      }
+                    },
+                    "typeProperties": {
+                      "location": {
+                        "type": "LakehouseLocation",
+                        "folderPath": {
+                          "value": "@concat('bronze/nyc_taxi/', pipeline().parameters.dataset, '/year=', subtractFromTime(startOfMonth(utcNow()), item(), 'Month', 'yyyy'))",
+                          "type": "Expression"
+                        },
+                        "fileName": {
+                          "value": "@concat(pipeline().parameters.dataset, '_tripdata_', subtractFromTime(startOfMonth(utcNow()), item(), 'Month', 'yyyy-MM'), '.parquet')",
+                          "type": "Expression"
+                        }
+                      }
+                    }
+                  }
+                },
+                "enableStaging": false
+              }
+            },
+            {
+              "name": "Record_Skipped_Month",
+              "type": "AppendVariable",
+              "dependsOn": [ { "activity": "Copy_Taxi_Parquet", "dependencyConditions": [ "Failed" ] } ],
+              "typeProperties": {
+                "variableName": "skippedMonths",
+                "value": { "value": "@subtractFromTime(startOfMonth(utcNow()), item(), 'Month', 'yyyy-MM')", "type": "Expression" }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "Copy_Zone_Lookup",
+        "type": "Copy",
+        "policy": { "timeout": "0.00:30:00", "retry": 2, "retryIntervalInSeconds": 60 },
+        "typeProperties": {
+          "source": {
+            "type": "BinarySource",
+            "storeSettings": { "type": "HttpReadSettings", "requestMethod": "GET" },
+            "formatSettings": { "type": "BinaryReadSettings" },
+            "datasetSettings": {
+              "type": "Binary",
+              "typeProperties": { "location": { "type": "HttpServerLocation", "relativeUrl": "misc/taxi_zone_lookup.csv" } },
+              "externalReferences": { "connection": "<<HTTP_CONNECTION_ID>>" }
+            }
+          },
+          "sink": {
+            "type": "BinarySink",
+            "storeSettings": { "type": "LakehouseWriteSettings" },
+            "datasetSettings": {
+              "type": "Binary",
+              "linkedService": {
+                "name": "lh_bronze",
+                "properties": {
+                  "type": "Lakehouse",
+                  "typeProperties": { "workspaceId": "<<WORKSPACE_ID>>", "artifactId": "<<LH_BRONZE_ID>>", "rootFolder": "Files" }
+                }
+              },
+              "typeProperties": {
+                "location": { "type": "LakehouseLocation", "folderPath": "bronze/nyc_taxi/reference", "fileName": "taxi_zone_lookup.csv" }
+              }
+            }
+          },
+          "enableStaging": false
+        }
+      }
+    ]
+  }
+}

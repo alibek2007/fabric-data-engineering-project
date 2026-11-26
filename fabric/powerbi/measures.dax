@@ -1,0 +1,66 @@
+// =====================================================================================
+// Power BI measures — semantic model on wh_analytics (create in a "_Measures" table)
+// =====================================================================================
+
+// ---------- Mobility ----------
+Trips = SUM ( FactTaxiDaily[TripCount] )
+Revenue USD = SUM ( FactTaxiDaily[TotalRevenueUsd] )
+Revenue EUR = SUM ( FactTaxiDaily[TotalRevenueEur] )
+Avg Fare USD = DIVIDE ( SUM ( FactTaxiDaily[FareAmountUsd] ), [Trips] )
+Revenue per Trip USD = DIVIDE ( [Revenue USD], [Trips] )
+Revenue per Trip EUR = DIVIDE ( [Revenue EUR], [Trips] )
+Avg Trip Duration (min) =
+    DIVIDE ( SUMX ( FactTaxiDaily, FactTaxiDaily[AvgDurationMin] * FactTaxiDaily[TripCount] ), [Trips] )
+Trips per Day = DIVIDE ( [Trips], DISTINCTCOUNT ( FactTaxiDaily[DateKey] ) )
+Card Share % = DIVIDE ( SUM ( FactTaxiDaily[CardTripCount] ), [Trips] )
+Airport Trips = SUM ( FactTaxiDaily[AirportTripCount] )
+Trips 7d Avg =
+    AVERAGEX ( DATESINPERIOD ( DimDate[Date], MAX ( DimDate[Date] ), -7, DAY ), CALCULATE ( [Trips] ) )
+Trips YoY % =
+    VAR prev = CALCULATE ( [Trips], SAMEPERIODLASTYEAR ( DimDate[Date] ) )
+    RETURN DIVIDE ( [Trips] - prev, prev )
+
+// ---------- Air quality ----------
+PM2.5 µg/m³ =
+    CALCULATE ( AVERAGE ( FactAirQualityDaily[AvgValueUgm3] ), DimPollutant[ParameterCode] = "pm25" )
+NO2 µg/m³ =
+    CALCULATE ( AVERAGE ( FactAirQualityDaily[AvgValueUgm3] ), DimPollutant[ParameterCode] = "no2" )
+PM2.5 vs WHO guideline =
+    DIVIDE ( [PM2.5 µg/m³], CALCULATE ( MAX ( DimPollutant[WhoAnnualGuidelineUgm3] ), DimPollutant[ParameterCode] = "pm25" ) )
+High PM2.5 Days =
+    COUNTROWS ( FILTER ( VALUES ( DimDate[DateKey] ), [PM2.5 µg/m³] > 9 ) )   // EPA "Moderate" or worse
+
+// ---------- Correlation (per day across the current filter context) ----------
+Corr Trips vs PM2.5 =
+    VAR t = FILTER (
+        ADDCOLUMNS ( VALUES ( DimDate[DateKey] ), "@x", [Trips], "@y", [PM2.5 µg/m³] ),
+        NOT ISBLANK ( [@x] ) && NOT ISBLANK ( [@y] ) )
+    VAR n = COUNTROWS ( t )
+    VAR mx = AVERAGEX ( t, [@x] )
+    VAR my = AVERAGEX ( t, [@y] )
+    VAR cov = SUMX ( t, ( [@x] - mx ) * ( [@y] - my ) )
+    VAR sx = SQRT ( SUMX ( t, ( [@x] - mx ) ^ 2 ) )
+    VAR sy = SQRT ( SUMX ( t, ( [@y] - my ) ^ 2 ) )
+    RETURN IF ( n >= 10, DIVIDE ( cov, sx * sy ) )
+
+// ---------- Economy ----------
+USD per EUR = AVERAGE ( DimFX[UsdPerEur] )
+FX Effect on EUR Revenue % =
+    // how much EUR revenue per trip moved because of the exchange rate alone vs previous month
+    VAR curFx = [USD per EUR]
+    VAR prevFx = CALCULATE ( [USD per EUR], DATEADD ( DimDate[Date], -1, MONTH ) )
+    RETURN DIVIDE ( prevFx, curFx ) - 1
+USA GDP (USD bn) =
+    // DimGDP is not related to the facts: look the year(s) up explicitly
+    DIVIDE (
+        CALCULATE ( SUM ( DimGDP[GdpUsd] ), DimGDP[CountryIso3] = "USA",
+                    TREATAS ( VALUES ( DimDate[Year] ), DimGDP[Year] ) ),
+        1e9 )
+Taxi Revenue per $bn GDP =
+    DIVIDE ( [Revenue USD], [USA GDP (USD bn)] )
+
+// ---------- Weather ----------
+Avg Temperature °C = AVERAGE ( FactWeatherDaily[AvgTemperatureC] )
+Precipitation mm = SUM ( FactWeatherDaily[TotalPrecipitationMm] )
+Trips on Rainy Days =
+    CALCULATE ( [Trips per Day], FILTER ( DimDate, CALCULATE ( SUM ( FactWeatherDaily[TotalPrecipitationMm] ) ) >= 5 ) )

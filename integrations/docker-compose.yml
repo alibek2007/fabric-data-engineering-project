@@ -1,0 +1,70 @@
+# External integrations for the Fabric project
+#   docker compose up -d                      → TimescaleDB + Grafana + weather_sync job
+#   docker compose --profile bot up -d        → … plus the Telegram data-quality bot
+#   docker compose run --rm dq-bot python run_dq.py --notify   → one-off DQ run
+name: fabric-integrations
+
+x-tsdb-dsn: &tsdb_dsn postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@timescaledb:5432/${POSTGRES_DB:-weather}
+
+services:
+  timescaledb:
+    image: timescale/timescaledb:latest-pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-weather}
+      GRAFANA_DB_USER: ${GRAFANA_DB_USER:-grafana_reader}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-grafana_reader}
+    ports: ["5432:5432"]
+    volumes:
+      - tsdb-data:/var/lib/postgresql/data
+      - ./timescaledb/01_init.sh:/docker-entrypoint-initdb.d/01_init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 20
+
+  grafana:
+    image: grafana/grafana-oss:11.4.0
+    restart: unless-stopped
+    depends_on:
+      timescaledb: { condition: service_healthy }
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/weather-mobility.json
+      POSTGRES_DB: ${POSTGRES_DB:-weather}
+      GRAFANA_DB_USER: ${GRAFANA_DB_USER:-grafana_reader}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-grafana_reader}
+    ports: ["3000:3000"]
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+
+  weather-sync:
+    build: { context: ., dockerfile: weather_sync/Dockerfile }
+    restart: unless-stopped
+    depends_on:
+      timescaledb: { condition: service_healthy }
+    env_file: [.env]
+    environment:
+      TSDB_DSN: *tsdb_dsn
+
+  dq-bot:
+    profiles: ["bot"]
+    build: { context: ., dockerfile: data_quality/Dockerfile }
+    restart: unless-stopped
+    depends_on:
+      timescaledb: { condition: service_healthy }
+    env_file: [.env]
+    environment:
+      TSDB_DSN: *tsdb_dsn
+    volumes:
+      - dq-data:/data
+
+volumes:
+  tsdb-data:
+  grafana-data:
+  dq-data:

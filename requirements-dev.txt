@@ -1,0 +1,3 @@
+-r integrations/weather_sync/requirements.txt
+-r integrations/data_quality/requirements.txt
+pytest>=8

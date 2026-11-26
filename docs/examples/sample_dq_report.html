@@ -1,0 +1,212 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data quality report · 2026-11-26 06:40 UTC</title>
+<style>
+ :root { --ok:#1a7f37; --bad:#cf222e; --warn:#9a6700; --skip:#6e7781; --bg:#f6f8fa; --fg:#1f2328; --line:#d0d7de; }
+ @media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --fg:#e6edf3; --line:#30363d; } }
+ body { font: 14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; margin: 0; background: var(--bg); color: var(--fg); }
+ main { max-width: 1180px; margin: auto; padding: 24px; }
+ h1 { margin: 0 0 4px; font-size: 24px; } h2 { font-size: 18px; margin: 28px 0 8px; }
+ .meta { opacity: .75; margin-bottom: 18px; }
+ .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+ .card { display:block; text-decoration:none; color:inherit; border:1px solid var(--line); border-left:6px solid; border-radius:8px; padding:12px; }
+ .card.ok { border-left-color: var(--ok); } .card.bad { border-left-color: var(--bad); }
+ .card.warn { border-left-color: var(--warn); } .card.skip { border-left-color: var(--skip); }
+ .card .t { font-weight: 600; } .card .v { font-size: 26px; font-variant-numeric: tabular-nums; } .card .s { opacity: .75; }
+ table { width: 100%; border-collapse: collapse; } th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+ th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; opacity: .7; }
+ tr.fail td:first-child { color: var(--bad); font-weight: 700; } tr.warnrow td:first-child { color: var(--warn); font-weight: 700; }
+ tr.pass td:first-child { color: var(--ok); } tr.fail { background: color-mix(in srgb, var(--bad) 7%, transparent); }
+ .x { font-family: ui-monospace, Consolas, monospace; font-size: 12px; opacity: .65; }
+ td:nth-child(4), td:nth-child(5) { font-family: ui-monospace, Consolas, monospace; font-size: 12px; word-break: break-word; }
+ .chip { display:inline-block; border:1px solid var(--line); border-radius: 999px; padding: 1px 10px; margin-right: 4px; }
+ .note { opacity: .8; }
+</style></head><body><main>
+<h1>❌ Failures found</h1>
+<div class="meta">Run <code>33f9e0706c54</code> · 2026-11-26 06:40:27 UTC · source <b>sample</b> ·
+ trigger <b>cli</b> · engine Great Expectations</div>
+<div class="cards"><a class="card bad" href="#taxi_trips"><div class="t">NYC taxi trips</div>
+            <div class="v">❌ 81%</div><div class="s">failed · 21/26 checks</div></a><a class="card skip" href="#air_quality"><div class="t">OpenAQ daily air quality</div>
+            <div class="v">⏭️ 0%</div><div class="s">skipped · 0/0 checks</div></a><a class="card ok" href="#fx_rates"><div class="t">ECB USD/EUR reference rate</div>
+            <div class="v">✅ 100%</div><div class="s">passed · 7/7 checks</div></a><a class="card ok" href="#gdp"><div class="t">World Bank GDP</div>
+            <div class="v">✅ 100%</div><div class="s">passed · 7/7 checks</div></a><a class="card ok" href="#weather"><div class="t">Hourly weather (enriched)</div>
+            <div class="v">✅ 100%</div><div class="s">passed · 16/16 checks</div></a></div>
+<p>Failed checks by category: <span class="chip">validity: 4</span> <span class="chip">completeness: 1</span></p>
+<section id="taxi_trips"><h2>❌ NYC taxi trips</h2><p class="note">300,000 rows checked</p>
+              <table><thead><tr><th></th><th>Category</th><th>Check</th><th>Observed</th><th>Expected / sample</th></tr></thead>
+              <tbody><tr class="fail">
+                    <td>✘</td><td>validity</td>
+                    <td>Drop-off happens after pick-up (99.9 %)<div class="x">expect_column_pair_values_a_to_be_greater_than_b · dropoff_ts, pickup_ts</div></td>
+                    <td>3,788 unexpected (1.263 %)</td><td>mostly ≥ 99.9%; e.g. (2026-09-09 18:26:24, 2026-09-09 18:26:24), (2026-09-06 13:03:04, 2026-09-06 13:03:04), (2026-09-25 16:40:38, 2026-09-25 16:40:38)</td></tr><tr class="fail">
+                    <td>✘</td><td>validity</td>
+                    <td>Fare between $0 and $500 (99.9 %)<div class="x">expect_column_values_to_be_between · fare_amount</div></td>
+                    <td>1,148 unexpected (0.383 %)</td><td>expected [0 … 500]; mostly ≥ 99.9%; e.g. -28.2, -3, -11.4</td></tr><tr class="fail">
+                    <td>✘</td><td>validity</td>
+                    <td>Total amount between $0 and $1 000 (99.9 %)<div class="x">expect_column_values_to_be_between · total_amount</div></td>
+                    <td>1,193 unexpected (0.398 %)</td><td>expected [0 … 1,000]; mostly ≥ 99.9%; e.g. -33.95, -5.5, -16.15</td></tr><tr class="fail">
+                    <td>✘</td><td>validity</td>
+                    <td>Trip duration 1–360 minutes (99 %)<div class="x">expect_column_values_to_be_between · trip_duration_min</div></td>
+                    <td>6,683 unexpected (2.228 %)</td><td>expected [1 … 360]; mostly ≥ 99.0%; e.g. 0, 0, 0</td></tr><tr class="warnrow">
+                    <td>!</td><td>completeness</td>
+                    <td>≥ 95 % of trips have a passenger count<div class="x">expect_column_values_to_not_be_null · passenger_count</div></td>
+                    <td>92,134 unexpected (30.711 %)</td><td>mostly ≥ 95.0%; e.g. NaN, NaN, NaN</td></tr><tr class="pass">
+                    <td>✔</td><td>volume</td>
+                    <td>Batch holds a realistic number of trips<div class="x">expect_table_row_count_to_be_between</div></td>
+                    <td>300000</td><td>expected [10000 … 100000000]</td></tr><tr class="pass">
+                    <td>✔</td><td>schema</td>
+                    <td>Column `pickup_ts` exists<div class="x">expect_column_to_exist · pickup_ts</div></td>
+                    <td>—</td><td></td></tr><tr class="pass">
+                    <td>✔</td><td>completeness</td>
+                    <td>`pickup_ts` is never null<div class="x">expect_column_values_to_not_be_null · pickup_ts</div></td>
+                    <td>0 unexpected (0.000 %)</td><td></td></tr><tr class="pass">
+                    <td>✔</td><td>uniqueness</td>
+                    <td>Pickup timestamps are diverse (not a replayed batch)<div class="x">expect_column_proportion_of_unique_values_to_be_between · pickup_ts</div></td>
+                    <td>0.9272</td><td>expected [0.05 … –]</td></tr><tr class="pass">
+                    <td>✔</td><td>schema</td>
+                    <td>Column `dropoff_ts` exists<div class="x">expect_column_to_exist · dropoff_ts</div></td>
+                    <td>—</td><td></td></tr><tr class="pass">
+                    <td>✔</td><td>completeness</td>
+                    <td>`dropoff_ts` is never null<div class="x">expect_column_values_to_not_be_null · dropoff_ts</div></td>
+                    <td>0 unexpected (0.000 %)</td><td></td></tr><tr class="pass">
+                    <td>✔</td><td>schema</td>
+                    <td>Column `pu_location_id` exists<div class="x">expect_column_to_exist · pu_location_id</div></td>
+                    <td>—</td><td></td></tr><tr class="pass">
+                    <td>✔</td><td>completeness</td>
+                    <td>`pu_location_id` is never null<div class="x">expect_column_values_to_not_be_null · pu_location_id</div></td>
+                    <td>0 unexpected (0.000 %)</td><td></td></tr><tr class="pass">
+                    <td>✔</td><td>validity</td>
+                    <td>Pickup zone is a valid TLC LocationID (1–265)<div class="x">expect_column_values_to_be_between · pu_location_id</div></td>
+                    <td>0 unexpected (0.000 %)</td><td>expected [1 … 265]</td></tr><tr class="pass">
+                    <td>✔</td><td>schema</td>
+                    <td>Column `do_location_id` exists<div class="x">expect_column_to_exist · do_location_id</div></td>
+                    <td>—</td><td></td></tr><tr class="pass">
+                    <td>✔</td><td>completeness</td>
+                    <td>`do_location_id` is never null<div class="x">expect_column_values_to_not_be_null · do_location_id</div></td>
+                    <td>0 unexpected (0.000 %)</td><td></td></tr><tr class="pass">
+                    <td>✔</td><td>schema</td>
+                    <td>Column `fare_amount` exists<div class="x">expect_column_to_exist · fare_amount</div></td>
+                    <td>—</td><td></td></tr><tr class="pass">
+                    <td>✔</td><td>distribution</td>
+                    <td>Mean fare is $10–$40<div class="x">expect_column_mean_to_be_between · fare_amount</div></td>
+                    <td>23.05</td><td>expected [10 … 40]</td></tr><tr class="pass">
+                    <td>✔</td><td>schema</td>
+                    <td>Column `total_amount` exists<div class="x">expect_column_to_exist · total_amount</div></td>
+                    <td>—</td><td></td></tr><tr class="pass">
+                    <td>✔</td><td>completeness</td>
+                    <td>`total_amount` is never null<div class="x">expect_column_values_to_not_be_null · total_amount</div></td>
+                    <td>0 unexpected (0.000 %)</td><td></td></tr><tr class="pass">
+                    <td>✔</td><td>distribution</td>
+                    <td>Total-amount spread (stdev) is $5–$60<div class="x">expect_column_stdev_to_be_between · total_amount</div></td>
+                    <td>23.2</td><td>expected [5 … 60]</td></tr><tr class="pass">
+                    <td>✔</td><td>validity</td>
+                    <td>Passenger count 0–9<div class="x">expect_column_values_to_be_between · passenger_count</div></td>
+                    <td>0 unexpected (0.000 %)</td><td>expected [0 … 9]; mostly ≥ 99.9%</td></tr><tr class="pass">
+                    <td>✔</td><td>validity</td>
+                    <td>Trip distance 0–100 miles (99.9 %)<div class="x">expect_column_values_to_be_between · trip_distance</div></td>
+                    <td>16 unexpected (0.005 %)</td><td>expected [0 … 100]; mostly ≥ 99.9%; e.g. 131.32, 104826, 117.46</td></tr><tr class="pass">
+                    <td>✔</td><td>distribution</td>
+                    <td>Median trip distance is 0.8–5 miles<div class="x">expect_column_median_to_be_between · trip_distance</div></td>
+                    <td>1.96</td><td>expected [0.8 … 5]</td></tr><tr class="pass">
+                    <td>✔</td><td>distribution</td>
+                    <td>Trip-duration quartiles look normal<div class="x">expect_column_quantile_values_to_be_between · trip_duration_min</div></td>
+                    <td>q25=9.17, q50=15.4, q75=24.1</td><td>quantiles q25∈[3, 12], q50∈[7, 20], q75∈[12, 35]</td></tr><tr class="pass">
+                    <td>✔</td><td>validity</td>
+                    <td>Payment type is a documented TLC code<div class="x">expect_column_values_to_be_in_set · payment_type</div></td>
+                    <td>0 unexpected (0.000 %)</td><td>allowed [0, 1, 2, 3, 4, 5, 6]; mostly ≥ 99.9%</td></tr></tbody></table></section><section id="air_quality"><h2>⏭️ OpenAQ daily air quality</h2><p class="note">Skipped: OPENAQ_API_KEY not set (free key: https://explore.openaq.org/register)</p></section><section id="fx_rates"><h2>✅ ECB USD/EUR reference rate</h2><p class="note">501 rows checked</p>
+              <table><thead><tr><th></th><th>Category</th><th>Check</th><th>Observed</th><th>Expected / sample</th></tr></thead>
+              <tbody><tr class="pass">
+                    <td>✔</td><td>volume</td>
+                    <td>At least one year of daily rates<div class="x">expect_table_row_count_to_be_between</div></td>
+                    <td>501</td><td>expected [250 … –]</td></tr><tr class="pass">
+                    <td>✔</td><td>completeness</td>
+                    <td>Every calendar day has a rate (forward-filled)<div class="x">expect_column_values_to_not_be_null · usd_per_eur</div></td>
+                    <td>0 unexpected (0.000 %)</td><td></td></tr><tr class="pass">
+                    <td>✔</td><td>validity</td>
+                    <td>USD per EUR within 0.8–1.6<div class="x">expect_column_values_to_be_between · usd_per_eur</div></td>
+                    <td>0 unexpected (0.000 %)</td><td>expected [0.8 … 1.6]</td></tr><tr class="pass">
+                    <td>✔</td><td>distribution</td>
+                    <td>Rate volatility (stdev) is plausible<div class="x">expect_column_stdev_to_be_between · usd_per_eur</div></td>
+                    <td>0.01947</td><td>expected [0.001 … 0.2]</td></tr><tr class="pass">
+                    <td>✔</td><td>uniqueness</td>
+                    <td>One row per date<div class="x">expect_column_values_to_be_unique · fx_date</div></td>
+                    <td>0 unexpected (0.000 %)</td><td></td></tr><tr class="pass">
+                    <td>✔</td><td>distribution</td>
+                    <td>Day-over-day move below 3 %<div class="x">expect_column_values_to_be_between · pct_change_abs</div></td>
+                    <td>0 unexpected (0.000 %)</td><td>expected [0 … 3]; mostly ≥ 99.9%</td></tr><tr class="pass">
+                    <td>✔</td><td>freshness</td>
+                    <td>Latest published rate at most 5 days old<div class="x">expect_column_min_to_be_between · age_days</div></td>
+                    <td>1</td><td>expected [– … 5]</td></tr></tbody></table></section><section id="gdp"><h2>✅ World Bank GDP</h2><p class="note">156 rows checked</p>
+              <table><thead><tr><th></th><th>Category</th><th>Check</th><th>Observed</th><th>Expected / sample</th></tr></thead>
+              <tbody><tr class="pass">
+                    <td>✔</td><td>volume</td>
+                    <td>Several countries × years<div class="x">expect_table_row_count_to_be_between</div></td>
+                    <td>156</td><td>expected [20 … –]</td></tr><tr class="pass">
+                    <td>✔</td><td>uniqueness</td>
+                    <td>One row per country and year<div class="x">expect_compound_columns_to_be_unique · country_iso3, year</div></td>
+                    <td>0 unexpected (0.000 %)</td><td></td></tr><tr class="pass">
+                    <td>✔</td><td>validity</td>
+                    <td>Only the configured countries<div class="x">expect_column_values_to_be_in_set · country_iso3</div></td>
+                    <td>0 unexpected (0.000 %)</td><td>allowed [&#x27;USA&#x27;, &#x27;EMU&#x27;, &#x27;DEU&#x27;, &#x27;GBR&#x27;, &#x27;CHN&#x27;, &#x27;JPN&#x27;]</td></tr><tr class="pass">
+                    <td>✔</td><td>validity</td>
+                    <td>Year between 2000 and 2026<div class="x">expect_column_values_to_be_between · year</div></td>
+                    <td>0 unexpected (0.000 %)</td><td>expected [2,000 … 2,026]</td></tr><tr class="pass">
+                    <td>✔</td><td>validity</td>
+                    <td>GDP between $10 bn and $60 tn<div class="x">expect_column_values_to_be_between · gdp_usd</div></td>
+                    <td>0 unexpected (0.000 %)</td><td>expected [1e+10 … 6e+13]</td></tr><tr class="pass">
+                    <td>✔</td><td>distribution</td>
+                    <td>YoY growth within ±30 %<div class="x">expect_column_values_to_be_between · gdp_growth_pct</div></td>
+                    <td>0 unexpected (0.000 %)</td><td>expected [-30 … 30]; mostly ≥ 98.0%</td></tr><tr class="pass">
+                    <td>✔</td><td>completeness</td>
+                    <td>GDP reported for ≥ 90 % of country-years<div class="x">expect_column_values_to_not_be_null · gdp_usd</div></td>
+                    <td>0 unexpected (0.000 %)</td><td>mostly ≥ 90.0%</td></tr></tbody></table></section><section id="weather"><h2>✅ Hourly weather (enriched)</h2><p class="note">487 rows checked</p>
+              <table><thead><tr><th></th><th>Category</th><th>Check</th><th>Observed</th><th>Expected / sample</th></tr></thead>
+              <tbody><tr class="pass">
+                    <td>✔</td><td>volume</td>
+                    <td>At least 2 days of hourly rows<div class="x">expect_table_row_count_to_be_between</div></td>
+                    <td>487</td><td>expected [48 … –]</td></tr><tr class="pass">
+                    <td>✔</td><td>uniqueness</td>
+                    <td>One row per location and hour<div class="x">expect_compound_columns_to_be_unique · location_name, ts_utc</div></td>
+                    <td>0 unexpected (0.000 %)</td><td></td></tr><tr class="pass">
+                    <td>✔</td><td>completeness</td>
+                    <td>`ts_utc` is never null<div class="x">expect_column_values_to_not_be_null · ts_utc</div></td>
+                    <td>0 unexpected (0.000 %)</td><td></td></tr><tr class="pass">
+                    <td>✔</td><td>completeness</td>
+                    <td>`temperature_c` is never null<div class="x">expect_column_values_to_not_be_null · temperature_c</div></td>
+                    <td>0 unexpected (0.000 %)</td><td></td></tr><tr class="pass">
+                    <td>✔</td><td>validity</td>
+                    <td>Temperature −35…45 °C<div class="x">expect_column_values_to_be_between · temperature_c</div></td>
+                    <td>0 unexpected (0.000 %)</td><td>expected [-35 … 45]</td></tr><tr class="pass">
+                    <td>✔</td><td>distribution</td>
+                    <td>Mean temperature −15…35 °C<div class="x">expect_column_mean_to_be_between · temperature_c</div></td>
+                    <td>10.19</td><td>expected [-15 … 35]</td></tr><tr class="pass">
+                    <td>✔</td><td>distribution</td>
+                    <td>Temperature varies (stdev 0.5–20 °C) — sensor not stuck<div class="x">expect_column_stdev_to_be_between · temperature_c</div></td>
+                    <td>4.562</td><td>expected [0.5 … 20]</td></tr><tr class="pass">
+                    <td>✔</td><td>completeness</td>
+                    <td>`relative_humidity_pct` is never null<div class="x">expect_column_values_to_not_be_null · relative_humidity_pct</div></td>
+                    <td>0 unexpected (0.000 %)</td><td></td></tr><tr class="pass">
+                    <td>✔</td><td>validity</td>
+                    <td>Humidity 0–100 %<div class="x">expect_column_values_to_be_between · relative_humidity_pct</div></td>
+                    <td>0 unexpected (0.000 %)</td><td>expected [0 … 100]</td></tr><tr class="pass">
+                    <td>✔</td><td>completeness</td>
+                    <td>`precipitation_mm` is never null<div class="x">expect_column_values_to_not_be_null · precipitation_mm</div></td>
+                    <td>0 unexpected (0.000 %)</td><td></td></tr><tr class="pass">
+                    <td>✔</td><td>validity</td>
+                    <td>Hourly precipitation 0–100 mm<div class="x">expect_column_values_to_be_between · precipitation_mm</div></td>
+                    <td>0 unexpected (0.000 %)</td><td>expected [0 … 100]</td></tr><tr class="pass">
+                    <td>✔</td><td>distribution</td>
+                    <td>Most hours are dry (median precip ≈ 0)<div class="x">expect_column_quantile_values_to_be_between · precipitation_mm</div></td>
+                    <td>q50=0, q90=0</td><td>quantiles q50∈[0, 0.2], q90∈[0, 5]</td></tr><tr class="pass">
+                    <td>✔</td><td>completeness</td>
+                    <td>`weather_code` is never null<div class="x">expect_column_values_to_not_be_null · weather_code</div></td>
+                    <td>0 unexpected (0.000 %)</td><td></td></tr><tr class="pass">
+                    <td>✔</td><td>validity</td>
+                    <td>Wind gusts 0–200 km/h<div class="x">expect_column_values_to_be_between · wind_gusts_kmh</div></td>
+                    <td>0 unexpected (0.000 %)</td><td>expected [0 … 200]</td></tr><tr class="pass">
+                    <td>✔</td><td>validity</td>
+                    <td>Weather category is known<div class="x">expect_column_values_to_be_in_set · weather_category</div></td>
+                    <td>0 unexpected (0.000 %)</td><td>allowed [&#x27;clear&#x27;, &#x27;cloudy&#x27;, &#x27;fog&#x27;, &#x27;drizzle&#x27;, &#x27;rain&#x27;, &#x27;snow&#x27;, &#x27;thunderstorm&#x27;, &#x27;unknown&#x27;]</td></tr><tr class="pass">
+                    <td>✔</td><td>freshness</td>
+                    <td>Newest hour at most 7 days old<div class="x">expect_column_min_to_be_between · age_days</div></td>
+                    <td>0</td><td>expected [– … 7]</td></tr></tbody></table></section>
+</main></body></html>
