@@ -42,7 +42,14 @@ selected = {s.strip() for s in sources.split(",") if s.strip()}
 
 def get_json(url, params=None, headers=None, retries=5):
     for attempt in range(retries):
-        r = SESSION.get(url, params=params, headers=headers, timeout=120)
+        try:
+            r = SESSION.get(url, params=params, headers=headers, timeout=180)
+        except (requests.Timeout, requests.ConnectionError) as exc:  # slow/flaky public APIs
+            if attempt == retries - 1:
+                raise
+            log(f"{type(exc).__name__} on {url} – retrying in {2 ** (attempt + 2)}s")
+            time.sleep(2 ** (attempt + 2))
+            continue
         if r.status_code == 429 or r.status_code >= 500:       # rate limit / transient
             wait = int(r.headers.get("Retry-After", 2 ** attempt))
             log(f"HTTP {r.status_code} on {url} – retrying in {wait}s")
@@ -187,15 +194,20 @@ def ingest_weather():
     end = str(date.today() - timedelta(days=2))          # ERA5 archive lags a few days
     rows = []
     for loc in WEATHER_LOCATIONS:
-        body = get_json("https://archive-api.open-meteo.com/v1/archive", {
-            "latitude": loc["latitude"], "longitude": loc["longitude"], "start_date": start, "end_date": end,
-            "hourly": ",".join(WEATHER_VARS), "timezone": "GMT", "wind_speed_unit": "kmh",
-        })
-        land_raw("open_meteo", loc["location_name"].replace(" ", "_").lower(), body)
-        h = body["hourly"]
-        for i, t in enumerate(h["time"]):
-            rows.append((loc["location_name"], float(loc["latitude"]), float(loc["longitude"]), t,
-                         *[None if h[v][i] is None else float(h[v][i]) for v in WEATHER_VARS]))
+        chunk_start = date.fromisoformat(start)
+        while chunk_start <= date.fromisoformat(end):         # 90-day requests: the archive API
+            chunk_end = min(chunk_start + timedelta(days=89), date.fromisoformat(end))  # times out on years
+            body = get_json("https://archive-api.open-meteo.com/v1/archive", {
+                "latitude": loc["latitude"], "longitude": loc["longitude"],
+                "start_date": str(chunk_start), "end_date": str(chunk_end),
+                "hourly": ",".join(WEATHER_VARS), "timezone": "GMT", "wind_speed_unit": "kmh",
+            })
+            land_raw("open_meteo", f"{loc['location_name'].replace(' ', '_').lower()}_{chunk_start}", body)
+            h = body["hourly"]
+            for i, t in enumerate(h["time"]):
+                rows.append((loc["location_name"], float(loc["latitude"]), float(loc["longitude"]), t,
+                             *[None if h[v][i] is None else float(h[v][i]) for v in WEATHER_VARS]))
+            chunk_start = chunk_end + timedelta(days=1)
     schema = "location_name string, latitude double, longitude double, time_utc string, " + \
              ", ".join(f"{v} double" for v in WEATHER_VARS)
     df = spark.createDataFrame(rows, schema).withColumn("ingested_at", F.lit(run_ts).cast("timestamp"))
@@ -212,10 +224,10 @@ for name, fn in jobs.items():
         summary[name] = fn()
         log(f"{name}: {summary[name]} rows appended")
     except Exception as exc:                          # keep going, report at the end
-        failures[name] = repr(exc)
+        failures[name] = traceback.format_exc()[-1500:]
         log(f"{name} FAILED: {exc!r}")
 
 print(json.dumps({"rows": summary, "failures": failures}, indent=2))
 if failures:
-    raise RuntimeError(f"Bronze API ingestion failed for: {list(failures)}")
+    raise RuntimeError(f"Bronze API ingestion failed: {json.dumps(failures, indent=2)}")
 notebookutils.notebook.exit(json.dumps(summary))

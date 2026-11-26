@@ -32,11 +32,25 @@ WAREHOUSE = "wh_analytics"
 DEFAULT_LAKEHOUSE = "lh_silver"
 
 
-def get_token() -> str:
-    from azure.identity import InteractiveBrowserCredential, TokenCachePersistenceOptions
-    cred = InteractiveBrowserCredential(
-        cache_persistence_options=TokenCachePersistenceOptions(name="fabric_deploy"))
-    return cred.get_token("https://api.fabric.microsoft.com/.default").token
+AUTH_RECORD = Path.home() / ".fabric_deploy_auth.json"   # account id only, no secrets
+FABRIC_SCOPE = "https://api.fabric.microsoft.com/.default"
+
+
+def credential():
+    """Browser sign-in once; later runs reuse the cached refresh token silently."""
+    from azure.identity import (AuthenticationRecord, InteractiveBrowserCredential,
+                                TokenCachePersistenceOptions)
+    cache = TokenCachePersistenceOptions(name="fabric_deploy")
+    if AUTH_RECORD.exists():
+        record = AuthenticationRecord.deserialize(AUTH_RECORD.read_text(encoding="utf-8"))
+        return InteractiveBrowserCredential(cache_persistence_options=cache, authentication_record=record)
+    cred = InteractiveBrowserCredential(cache_persistence_options=cache)
+    AUTH_RECORD.write_text(cred.authenticate(scopes=[FABRIC_SCOPE]).serialize(), encoding="utf-8")
+    return cred
+
+
+def get_token(scope: str = FABRIC_SCOPE) -> str:
+    return credential().get_token(scope).token
 
 
 class Fabric:

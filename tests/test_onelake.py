@@ -12,6 +12,8 @@ def test_table_uri_names_and_guids():
         "abfss://ws@onelake.dfs.fabric.microsoft.com/lh_gold.Lakehouse/Tables/t"
     guid = "0d1c2b3a-1111-2222-3333-444455556666"
     assert onelake.table_uri(guid, guid, "t").endswith(f"/{guid}/Tables/t")
+    with pytest.raises(ValueError):                 # OneLake answers 400 to mixed GUID + name paths
+        onelake.table_uri(guid, "lh_gold", "t")
 
 
 def test_read_table_with_filters(tmp_path, monkeypatch):

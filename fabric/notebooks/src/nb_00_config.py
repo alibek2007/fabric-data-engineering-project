@@ -13,17 +13,55 @@
 # %%
 from datetime import datetime, timezone, date
 import json
-
-from pyspark.sql import DataFrame, functions as F, types as T, Window
+import traceback
 
 # ---- Workspace / lakehouse names ------------------------------------------------
 LH_BRONZE = "lh_bronze"
 LH_SILVER = "lh_silver"
 LH_GOLD = "lh_gold"
-
-# Fabric exposes the current workspace id as a Spark conf.
-WORKSPACE_ID = spark.conf.get("trident.workspace.id")
 ONELAKE_HOST = "onelake.dfs.fabric.microsoft.com"
+
+
+def _runtime_context() -> dict:
+    try:
+        return dict(notebookutils.runtime.context)
+    except Exception:
+        return {}
+
+
+_CTX = _runtime_context()
+WORKSPACE_ID = _CTX.get("currentWorkspaceId") or spark.conf.get("trident.workspace.id")
+NOTEBOOK_NAME = _CTX.get("currentNotebookName") or "notebook"
+_LAKEHOUSE_IDS: dict = {}
+
+
+def lakehouse_id(name: str) -> str:
+    """OneLake paths must use GUIDs (or names) for BOTH workspace and item — never mixed.
+    The workspace is addressed by GUID, so lakehouses are resolved to their GUIDs too."""
+    if name not in _LAKEHOUSE_IDS:
+        lh = notebookutils.lakehouse.get(name)
+        _LAKEHOUSE_IDS[name] = lh["id"] if isinstance(lh, dict) or hasattr(lh, "__getitem__") else lh.id
+    return _LAKEHOUSE_IDS[name]
+
+
+def _save_error_log(shell, etype, value, tb, tb_offset=None):
+    """Persist any cell failure to lh_bronze/Files/_logs so scheduled/API runs are debuggable."""
+    shell.showtraceback((etype, value, tb), tb_offset=tb_offset)
+    try:
+        text = "".join(traceback.format_exception(etype, value, tb))
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        path = f"abfss://{WORKSPACE_ID}@{ONELAKE_HOST}/{lakehouse_id(LH_BRONZE)}/Files/_logs/{NOTEBOOK_NAME}_{stamp}.txt"
+        notebookutils.fs.put(path, text, True)
+    except Exception:
+        pass
+
+
+try:
+    get_ipython().set_custom_exc((Exception,), _save_error_log)
+except Exception:
+    pass
+
+from pyspark.sql import DataFrame, functions as F, types as T, Window  # noqa: E402
 
 # ---- Business configuration -----------------------------------------------------
 NYC_TZ = "America/New_York"
@@ -51,8 +89,8 @@ BOROUGH_CENTROIDS = {
 
 # %%
 def lh_path(lakehouse: str, sub_path: str = "") -> str:
-    """abfss path inside a lakehouse of the current workspace."""
-    return f"abfss://{WORKSPACE_ID}@{ONELAKE_HOST}/{lakehouse}.Lakehouse/{sub_path}".rstrip("/")
+    """abfss path inside a lakehouse of the current workspace (GUID-based)."""
+    return f"abfss://{WORKSPACE_ID}@{ONELAKE_HOST}/{lakehouse_id(lakehouse)}/{sub_path}".rstrip("/")
 
 
 def table_path(lakehouse: str, table: str) -> str:

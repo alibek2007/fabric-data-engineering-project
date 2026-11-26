@@ -25,11 +25,20 @@ BEGIN
 
     /* ---------- DimBorough (from zone lookup + AQ boroughs) ---------- */
     DELETE FROM dbo.DimBorough;
-    INSERT INTO dbo.DimBorough (BoroughKey, Borough)
-    SELECT ROW_NUMBER() OVER (ORDER BY b.borough), b.borough
-    FROM (SELECT DISTINCT borough FROM lh_gold.dbo.gold_dim_zone
-          UNION
-          SELECT DISTINCT borough FROM lh_gold.dbo.gold_fact_air_quality_daily WHERE borough IS NOT NULL) AS b;
+    -- the air-quality fact is optional (needs an OpenAQ key) → referenced through dynamic SQL only
+    DECLARE @HasAirQuality bit = CASE WHEN EXISTS (
+        SELECT 1 FROM lh_gold.sys.tables WHERE name = 'gold_fact_air_quality_daily') THEN 1 ELSE 0 END;
+    IF @HasAirQuality = 1
+        EXEC sp_executesql N'
+        INSERT INTO dbo.DimBorough (BoroughKey, Borough)
+        SELECT ROW_NUMBER() OVER (ORDER BY b.borough), b.borough
+        FROM (SELECT DISTINCT borough FROM lh_gold.dbo.gold_dim_zone
+              UNION
+              SELECT DISTINCT borough FROM lh_gold.dbo.gold_fact_air_quality_daily WHERE borough IS NOT NULL) AS b;';
+    ELSE
+        INSERT INTO dbo.DimBorough (BoroughKey, Borough)
+        SELECT ROW_NUMBER() OVER (ORDER BY b.borough), b.borough
+        FROM (SELECT DISTINCT borough FROM lh_gold.dbo.gold_dim_zone) AS b;
     INSERT INTO dbo.LoadAudit SELECT @LoadId, 'DimBorough', COUNT_BIG(*), @Now FROM dbo.DimBorough;
 
     /* ---------- DimZone ---------- */
@@ -68,12 +77,14 @@ BEGIN
 
     /* ---------- FactAirQualityDaily ---------- */
     DELETE FROM dbo.FactAirQualityDaily;
-    INSERT INTO dbo.FactAirQualityDaily
-    SELECT a.date_key, b.BoroughKey, p.PollutantKey, a.avg_value_ugm3, a.max_value_ugm3, a.min_value_ugm3,
-           CAST(a.station_count AS int)
-    FROM lh_gold.dbo.gold_fact_air_quality_daily AS a
-    JOIN dbo.DimBorough   AS b ON b.Borough = a.borough
-    JOIN dbo.DimPollutant AS p ON p.ParameterCode = a.parameter;
+    IF @HasAirQuality = 1
+        EXEC sp_executesql N'
+        INSERT INTO dbo.FactAirQualityDaily
+        SELECT a.date_key, b.BoroughKey, p.PollutantKey, a.avg_value_ugm3, a.max_value_ugm3, a.min_value_ugm3,
+               CAST(a.station_count AS int)
+        FROM lh_gold.dbo.gold_fact_air_quality_daily AS a
+        JOIN dbo.DimBorough   AS b ON b.Borough = a.borough
+        JOIN dbo.DimPollutant AS p ON p.ParameterCode = a.parameter;';
     INSERT INTO dbo.LoadAudit SELECT @LoadId, 'FactAirQualityDaily', COUNT_BIG(*), @Now FROM dbo.FactAirQualityDaily;
 
     /* ---------- FactWeatherDaily ---------- */

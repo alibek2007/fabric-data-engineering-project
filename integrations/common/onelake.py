@@ -19,7 +19,11 @@ ONELAKE_HOST = "onelake.dfs.fabric.microsoft.com"
 
 
 def table_uri(workspace: str, lakehouse: str, table: str) -> str:
-    """workspace / lakehouse may be names or GUIDs (names must not contain spaces)."""
+    """OneLake rejects mixed addressing: use names for BOTH workspace and lakehouse
+    (e.g. fabric-mobility-aq / lh_gold) or GUIDs for BOTH."""
+    if _is_guid(workspace) != _is_guid(lakehouse.removesuffix(".Lakehouse")):
+        raise ValueError("FABRIC_WORKSPACE and the lakehouse must both be names or both be GUIDs "
+                         f"(got workspace={workspace!r}, lakehouse={lakehouse!r})")
     item = lakehouse if lakehouse.endswith(".Lakehouse") or _is_guid(lakehouse) else f"{lakehouse}.Lakehouse"
     return f"abfss://{workspace}@{ONELAKE_HOST}/{item}/Tables/{table}"
 

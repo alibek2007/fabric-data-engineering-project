@@ -3,6 +3,21 @@
 Prerequisites: a Fabric capacity (F2+ or a Fabric trial) and permission to create a workspace.
 A free OpenAQ API key (<https://explore.openaq.org/register>) is needed for air-quality data.
 
+## 0. Automated alternative (what was used for the live workspace)
+
+```powershell
+python tools/deploy_fabric.py --workspace <id>                       # lakehouses, warehouse, notebooks
+python tools/run_fabric_notebooks.py --workspace <id> nb_01_bronze_ingest_taxi -p start_month=2025-06
+python tools/run_fabric_notebooks.py --workspace <id> nb_02_bronze_ingest_apis -p sources=worldbank,ecb,weather -p history_start=2025-01-01
+python tools/run_fabric_notebooks.py --workspace <id> nb_10_silver_taxi nb_12_silver_economy nb_13_silver_weather nb_20_gold_model
+python tools/run_warehouse_sql.py --workspace <id> fabric/warehouse/01_create_star_schema.sql fabric/warehouse/02_usp_load_star_schema.sql fabric/warehouse/03_reporting_views.sql
+python tools/run_warehouse_sql.py --workspace <id> --query "EXEC dbo.usp_load_star_schema"
+python tools/run_fabric_notebooks.py --workspace <id> nb_40_visualizations
+```
+All tools sign in through the browser once (Entra ID) and reuse the cached token afterwards. A failing notebook
+writes its traceback to `lh_bronze/Files/_logs/`, and `run_fabric_notebooks.py` prints it. `tools/livy_exec.py` runs
+ad-hoc PySpark in a Fabric session for debugging.
+
 ## 1. Workspace and items
 
 1. **Workspaces → New workspace** `fabric-mobility-aq` (license mode: Trial / Fabric capacity).
@@ -124,4 +139,6 @@ sensitivity labels and the service principal for external integrations.
 | OpenAQ HTTP 401 | Missing or invalid `OpenAQApiKey` / `openaq_api_key` |
 | OpenAQ HTTP 429 | Free-tier rate limit. Re-run later or lower `nyc_radius_m` |
 | Stored procedure: invalid object `lh_gold.dbo.…` | Run `nb_20_gold_model` first; lakehouse and warehouse must share the workspace |
+| Stored procedure: invalid object `lh_gold.dbo.gold_*` right after `nb_20` | The lakehouse SQL endpoint syncs new tables with a delay. Open `lh_gold` → SQL endpoint → **Refresh**, or call `POST /v1/workspaces/{ws}/sqlEndpoints/{id}/refreshMetadata` |
+| OneLake `400 Bad Request` on `abfss://<workspace-guid>@…/lh_x.Lakehouse/…` | OneLake rejects mixed addressing. Use GUIDs for both workspace and item, or names for both. `nb_00_config` resolves lakehouse GUIDs automatically |
 | `%pip` fails in a pipeline run | Use environment `env_dq`, or pass notebook parameter `_inlineInstallationEnabled = True` |
